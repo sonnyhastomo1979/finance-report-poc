@@ -1,6 +1,7 @@
 import { expenses } from "./expenses.mjs";
 import {
   formatAmount,
+  formatSpendChange,
   monthLabel,
   monthlyReport,
   previousMonth,
@@ -23,6 +24,7 @@ function render() {
   ).padStart(2, "0");
   byId("comparison").textContent =
     `${formatAmount(report.previousTotal)} in ${monthLabel(previousMonth(report.month))}`;
+  byId("spend-change").textContent = formatSpendChange(report);
   byId("selected-period").textContent = monthLabel(report.month);
   byId("row-count").textContent =
     `${report.rows.length} ${report.rows.length === 1 ? "record" : "records"}`;

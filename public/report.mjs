@@ -69,3 +69,21 @@ export function monthLabel(month) {
     timeZone: "UTC",
   }).format(new Date(`${month}-01T12:00:00Z`));
 }
+
+export function formatSpendChange(report) {
+  const delta = report.total - report.previousTotal;
+  const direction =
+    delta > 0 ? "Increased" : delta < 0 ? "Decreased" : "Unchanged";
+  const amount = formatAmount(Math.abs(delta));
+  const signedAmount =
+    delta > 0 ? `+${amount}` : delta < 0 ? `-${amount}` : amount;
+
+  if (report.previousTotal === 0) {
+    return `${direction} ${signedAmount} (No prior spend)`;
+  }
+
+  const percentage = ((delta / report.previousTotal) * 100).toFixed(1);
+  const signedPercentage =
+    delta > 0 ? `+${percentage}%` : delta < 0 ? `${percentage}%` : `${percentage}%`;
+  return `${direction} ${signedAmount} (${signedPercentage})`;
+}
