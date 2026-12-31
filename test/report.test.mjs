@@ -3,6 +3,7 @@ import test from "node:test";
 import { expenses } from "../public/expenses.mjs";
 import {
   formatAmount,
+  formatSpendChange,
   monthLabel,
   monthlyReport,
   previousMonth,
@@ -82,4 +83,30 @@ test("period labels and comparisons are stable across year boundaries and timezo
   assert.equal(previousMonth("2026-09"), "2026-08");
   assert.equal(monthLabel("2026-09"), "September 2026");
   assert.equal(formatAmount(5000000), "Rp5.000.000");
+});
+
+test("spend change indicator text covers increased, decreased, and unchanged totals", () => {
+  const august = monthlyReport(expenses, "2026-08");
+  assert.equal(
+    formatSpendChange(august),
+    "Increased +Rp750.000 (No prior spend)",
+  );
+
+  const september = monthlyReport(expenses, "2026-09");
+  assert.equal(
+    formatSpendChange(september),
+    "Increased +Rp4.250.000 (+566.7%)",
+  );
+
+  const october = monthlyReport(expenses, "2026-10");
+  assert.equal(
+    formatSpendChange(october),
+    "Decreased -Rp5.000.000 (-100.0%)",
+  );
+
+  const unchanged = {
+    total: 750000,
+    previousTotal: 750000,
+  };
+  assert.equal(formatSpendChange(unchanged), "Unchanged Rp0 (0.0%)");
 });
