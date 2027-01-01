@@ -11,6 +11,8 @@ for (const file of [
   "index.html",
   "styles.css",
   "app.mjs",
+  "budget.mjs",
+  "budget-panel.mjs",
   "report.mjs",
   "expenses.mjs",
 ]) {

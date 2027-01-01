@@ -1,3 +1,4 @@
+import { budgetOptions, createBudgetApi } from "./budget-api.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -9,13 +10,33 @@ const assets = new Map([
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/app.mjs", ["app.mjs", "text/javascript; charset=utf-8"]],
+  ["/budget.mjs", ["budget.mjs", "text/javascript; charset=utf-8"]],
+  ["/budget-panel.mjs", ["budget-panel.mjs", "text/javascript; charset=utf-8"]],
   ["/report.mjs", ["report.mjs", "text/javascript; charset=utf-8"]],
   ["/expenses.mjs", ["expenses.mjs", "text/javascript; charset=utf-8"]],
 ]);
 
-export function createReportServer(directory = resolve(root, "public")) {
-  return createServer(async (request, response) => {
-    const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
+export function createReportServer(
+  directory = resolve(root, "public"),
+  options = budgetOptions(process.env),
+) {
+  const budgets = createBudgetApi(options);
+  const server = createServer(async (request, response) => {
+    const url = URL.parse(request.url ?? "/", "http://localhost");
+    if (!url) return response.writeHead(400).end();
+    const { pathname } = url;
+    if (pathname.startsWith("/api/")) {
+      try {
+        await budgets.handle(request, response, url);
+      } catch {
+        response.writeHead(500, {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json",
+        });
+        response.end(JSON.stringify({ error: "Budget service unavailable" }));
+      }
+      return;
+    }
     const asset = assets.get(pathname);
     if (!["GET", "HEAD"].includes(request.method)) {
       response.writeHead(405, { allow: "GET, HEAD" });
@@ -41,6 +62,8 @@ export function createReportServer(directory = resolve(root, "public")) {
       response.end("Asset unavailable. Run npm run build before using --dist.");
     }
   });
+  server.once("close", budgets.close);
+  return server;
 }
 
 if (
@@ -53,9 +76,13 @@ if (
     process.argv.includes("--dist") ? "dist" : "public",
   );
   const server = createReportServer(directory);
-  server.listen(port, "127.0.0.1", () => {
-    console.log(`Finance Report POC: http://localhost:${port}`);
-  });
+  server.listen(
+    port,
+    process.env.HOST ?? (process.env.K_SERVICE ? "0.0.0.0" : "127.0.0.1"),
+    () => {
+      console.log(`Finance Report POC: http://localhost:${port}`);
+    },
+  );
   for (const signal of ["SIGINT", "SIGTERM"])
     process.on(signal, () => server.close());
 }
