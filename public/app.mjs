@@ -1,3 +1,4 @@
+import { createBudgetPanel } from "./budget-panel.mjs";
 import { expenses } from "./expenses.mjs";
 import {
   formatAmount,
@@ -13,6 +14,8 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   timeZone: "UTC",
 });
+
+const budgets = createBudgetPanel();
 
 function render() {
   const report = monthlyReport(expenses, byId("month").value);
@@ -86,6 +89,7 @@ function render() {
     bars.push(message);
   }
   byId("department-bars").replaceChildren(...bars);
+  budgets.setReport(report);
 }
 
 byId("month").addEventListener("change", render);

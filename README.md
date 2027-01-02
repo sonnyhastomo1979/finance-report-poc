@@ -26,6 +26,17 @@ npm run build
 npm run preview
 ```
 
+## Department budgets
+
+The public report works without credentials. For the local manager demo, run
+`npm run demo` instead of `npm start` in a private terminal. It binds to
+127.0.0.1 and prints two randomly generated sign-ins. Both managers can select
+Marketing and Operations. Passwords rotate at restart. Saved limits persist in
+`.data/demo.sqlite` by email, month and department. Use synthetic amounts only.
+
+The [budget handoff](docs/department-budgets.md) covers the Forge QA account,
+the acceptance cases, and persistent storage for a hosted instance.
+
 ## Expected baseline
 
 | Period         | Transactions |         Total |

@@ -1,0 +1,8 @@
+**
+!public/
+!public/**
+!scripts/
+!scripts/build.mjs
+!server.mjs
+!budget-api.mjs
+!budget-store.mjs

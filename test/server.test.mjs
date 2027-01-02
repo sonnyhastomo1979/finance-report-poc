@@ -15,6 +15,8 @@ test("the report and all browser modules are served; private files and writes ar
     for (const asset of [
       "styles.css",
       "app.mjs",
+      "budget.mjs",
+      "budget-panel.mjs",
       "report.mjs",
       "expenses.mjs",
     ]) {
@@ -24,6 +26,10 @@ test("the report and all browser modules are served; private files and writes ar
     }
     for (const path of [
       "/.env",
+      "/.data/budgets.sqlite",
+      "/budget-api.mjs",
+      "/budget-store.mjs",
+      "/scripts/demo.mjs",
       "/package.json",
       "/.git/config",
       "/%2e%2e/server.mjs",

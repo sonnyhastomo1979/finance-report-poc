@@ -82,6 +82,96 @@
             <p>Contributing to this report</p>
           </article>
         </section>
+        <section class="panel budgets" aria-labelledby="budget-title">
+          <div class="budget-top">
+            <header class="budget-heading">
+              <span class="budget-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M19 8V5a2 2 0 0 0-2-2L5 6a2 2 0 0 0 0 4h15v10H5a2 2 0 0 1-2-2V8"
+                  />
+                  <path d="M21 13h-5a2 2 0 0 0 0 4h5z" />
+                </svg>
+              </span>
+              <div>
+                <h2 id="budget-title">Department budgets</h2>
+                <p id="budget-lock">Sign in to manage budgets</p>
+                <p id="budget-period" hidden></p>
+              </div>
+            </header>
+            <form id="budget-signin" method="post" action="/api/session">
+              <label
+                >Manager email
+                <input
+                  id="budget-email"
+                  name="email"
+                  type="email"
+                  autocomplete="username"
+                  required
+                  maxlength="254"
+                />
+              </label>
+              <label
+                >Password
+                <input
+                  id="budget-password"
+                  name="password"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+                  maxlength="256"
+                />
+              </label>
+              <button id="budget-login" disabled>Sign in</button>
+            </form>
+            <div id="budget-account" hidden>
+              <span id="budget-manager"></span>
+              <button type="button" id="budget-logout">Sign out</button>
+            </div>
+          </div>
+          <div id="budget-private" hidden>
+            <form id="budget-edit" method="post" autocomplete="off">
+              <label
+                >Department
+                <select id="budget-department"></select>
+              </label>
+              <label
+                >Monthly limit (IDR)
+                <input
+                  id="budget-limit"
+                  type="text"
+                  inputmode="numeric"
+                  placeholder="Whole rupiah"
+                  aria-describedby="budget-error"
+                />
+              </label>
+              <button id="budget-save">Save limit</button>
+            </form>
+            <div class="budget-summary">
+              <div>Actual spend<strong id="budget-actual"></strong></div>
+              <div>Saved limit<strong id="budget-saved"></strong></div>
+              <div>
+                Balance<strong
+                  id="budget-variance"
+                  role="status"
+                  aria-atomic="true"
+                ></strong>
+              </div>
+            </div>
+            <div class="bar-track" id="budget-track" aria-hidden="true" hidden>
+              <div class="bar-fill" id="budget-fill"></div>
+            </div>
+          </div>
+          <p id="budget-status" role="status"></p>
+          <p id="budget-error" role="alert"></p>
+          <button type="button" id="budget-retry" hidden>Retry</button>
+        </section>
         <div class="report-layout">
           <section
             class="panel transactions"
