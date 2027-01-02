@@ -39,6 +39,33 @@ const invalid = [
   {},
 ];
 
+test(
+  "Firestore emulator preserves budgets across server restarts and manager isolation",
+  { skip: !process.env.FIRESTORE_EMULATOR_HOST },
+  async (t) => {
+    const options = {
+      firestoreProject: "demo-finance-poc",
+      firestoreDatabase: "(default)",
+    };
+    const first = await start(t, options);
+    const session = await first.login();
+    assert.equal(
+      (await first.call(marketing, "PUT", session, { limit: "3000000" }))
+        .status,
+      200,
+    );
+    await first.stop();
+    const second = await start(t, options);
+    const renewed = await second.login();
+    assert.equal(
+      (await second.call(marketing, "GET", renewed)).data.limit,
+      3000000,
+    );
+    const other = await second.login(managers[1]);
+    assert.equal((await second.call(marketing, "GET", other)).data.limit, null);
+  },
+);
+
 async function start(t, options = {}) {
   const server = createReportServer(undefined, { managers, ...options });
   server.listen(0, "127.0.0.1");
