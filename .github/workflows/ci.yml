@@ -43,6 +43,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Build application runtime image
+        run: docker build --tag finance-report-app:ci .
       - name: Build Cursor development image
         run: docker build --tag finance-report-cursor:ci --file .cursor/Dockerfile .cursor
       - name: Verify a fresh Cursor shell

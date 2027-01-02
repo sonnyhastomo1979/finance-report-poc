@@ -1,6 +1,10 @@
 import { randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { sqliteStore, volumeStore } from "./budget-store.mjs";
+import {
+  createFirestoreStore,
+  sqliteStore,
+  volumeStore,
+} from "./budget-store.mjs";
 import { fileURLToPath } from "node:url";
 import { amountError, departments, parseLimit } from "./public/budget.mjs";
 import { validateMonth } from "./public/report.mjs";
@@ -27,15 +31,26 @@ export function budgetOptions(env) {
       ? fileURLToPath(env.DATABASE_URL)
       : ".data/budgets.sqlite");
   const volume = env.BUDGET_VOLUME;
-  if (env.K_SERVICE && managers.length && !volume) {
+  const firestoreDatabase = env.BUDGET_FIRESTORE_DATABASE;
+  const firestoreProject = env.GOOGLE_CLOUD_PROJECT;
+  if (
+    firestoreDatabase &&
+    (!firestoreProject ||
+      !/^(\(default\)|[a-z][a-z0-9-]{2,62})$/.test(firestoreDatabase))
+  )
+    throw new Error("Invalid Firestore configuration");
+  if (volume && firestoreDatabase) throw new Error("Choose one budget store");
+  if (env.K_SERVICE && managers.length && !volume && !firestoreDatabase) {
     throw new Error(
-      "Cloud Run budgets require a private persistent BUDGET_VOLUME",
+      "Cloud Run budgets require BUDGET_FIRESTORE_DATABASE or a private persistent BUDGET_VOLUME",
     );
   }
   return {
     managers,
     database,
     volume,
+    firestoreDatabase,
+    firestoreProject,
     secure: Boolean(env.K_SERVICE) || env.BUDGET_SECURE_COOKIE === "1",
   };
 }
@@ -58,6 +73,8 @@ export function createBudgetApi({
   managers = [],
   database = ":memory:",
   volume,
+  firestoreDatabase,
+  firestoreProject,
   secure = false,
   now = Date.now,
 }) {
@@ -79,9 +96,11 @@ export function createBudgetApi({
     accounts.set(normalize(email), scryptSync(password, salt, 32));
   }
   const store = accounts.size
-    ? volume
-      ? volumeStore(volume)
-      : sqliteStore(database)
+    ? firestoreDatabase
+      ? createFirestoreStore(firestoreProject, firestoreDatabase)
+      : volume
+        ? volumeStore(volume)
+        : sqliteStore(database)
     : null;
   const sessions = new Map();
   const attempts = new Map();

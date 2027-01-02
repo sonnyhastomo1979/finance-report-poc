@@ -9,7 +9,8 @@ and an empty state. CSV export is deliberately reserved for the Cursor task.
 
 ## Run locally
 
-Use Node.js 24 or later. There are no external dependencies or required secrets.
+Use Node.js 24 or later and install the dependencies. The public report requires
+no secrets. Hosted manager budgets require the configuration in the budget handoff.
 
 ```sh
 npm ci
