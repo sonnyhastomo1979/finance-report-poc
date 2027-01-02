@@ -6,3 +6,5 @@
 !server.mjs
 !budget-api.mjs
 !budget-store.mjs
+!package.json
+!package-lock.json

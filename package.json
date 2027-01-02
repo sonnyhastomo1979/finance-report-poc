@@ -15,5 +15,8 @@
     "check": "node scripts/check.mjs",
     "build": "node scripts/build.mjs",
     "preview": "node server.mjs --dist"
+  },
+  "dependencies": {
+    "@google-cloud/firestore": "^9.4.1"
   }
 }

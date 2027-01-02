@@ -4,6 +4,38 @@ import { accessSync, constants, mkdirSync, statSync } from "node:fs";
 import { access, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseLimit } from "./public/budget.mjs";
+import { Firestore } from "@google-cloud/firestore";
+
+export function firestoreStore(client) {
+  const collection = client.collection("department-budgets");
+  function document(key) {
+    return collection.doc(
+      createHash("sha256").update(JSON.stringify(key)).digest("hex"),
+    );
+  }
+  return {
+    async get(...key) {
+      const snapshot = await document(key).get();
+      if (!snapshot.exists) return null;
+      const amount = snapshot.data()?.amount;
+      if (!Number.isSafeInteger(amount) || amount < 0)
+        throw new Error("Invalid stored budget");
+      return amount;
+    },
+    async set(manager, month, department, amount) {
+      if (!Number.isSafeInteger(amount) || amount < 0)
+        throw new Error("Invalid budget");
+      await document([manager, month, department]).set({ amount });
+    },
+    close: () => {
+      void client.terminate().catch(() => {});
+    },
+  };
+}
+
+export function createFirestoreStore(projectId, databaseId) {
+  return firestoreStore(new Firestore({ projectId, databaseId }));
+}
 
 export function sqliteStore(path) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

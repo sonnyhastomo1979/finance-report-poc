@@ -28,13 +28,13 @@ Choose the month with `#month`, the department with `#budget-department`, enter
 digits in `#budget-limit` and click `#budget-save`. Wait for the limit field to
 be enabled after switching and for “Limit saved.” after valid submissions.
 
-| Case | Action | Expected result |
-| --- | --- | --- |
-| AC-01 | Signed out, select 2026-09 | `#total` shows Rp5.000.000. The spend indicator and sign-in form remain visible. `#budget-lock` says “Sign in to manage budgets”. No private controls or limits appear. |
-| AC-02 | Sign in, select 2026-09 and Marketing, save 3000000 | `#budget-actual` shows Rp2.500.000 and `#budget-variance` says “Rp500.000 remaining” without an alert. |
-| AC-03 | Select 2026-09 and Operations, save 2000000 | Actual spend is Rp2.500.000. The balance announces “Rp500.000 over budget” as an alert. |
-| AC-04 | Select 2026-10, save 1000000 for Marketing, switch to September and return | Both departments are available. Marketing shows Rp0 spent and Rp1.000.000 remaining. |
-| AC-05 | Set a September Marketing limit and try to replace it with -1 | `#budget-error` says “Enter a whole IDR amount of zero or more”. Reload and confirm the saved limit is unchanged. |
+| Case  | Action                                                                     | Expected result                                                                                                                                                         |
+| ----- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-01 | Signed out, select 2026-09                                                 | `#total` shows Rp5.000.000. The spend indicator and sign-in form remain visible. `#budget-lock` says “Sign in to manage budgets”. No private controls or limits appear. |
+| AC-02 | Sign in, select 2026-09 and Marketing, save 3000000                        | `#budget-actual` shows Rp2.500.000 and `#budget-variance` says “Rp500.000 remaining” without an alert.                                                                  |
+| AC-03 | Select 2026-09 and Operations, save 2000000                                | Actual spend is Rp2.500.000. The balance announces “Rp500.000 over budget” as an alert.                                                                                 |
+| AC-04 | Select 2026-10, save 1000000 for Marketing, switch to September and return | Both departments are available. Marketing shows Rp0 spent and Rp1.000.000 remaining.                                                                                    |
+| AC-05 | Set a September Marketing limit and try to replace it with -1              | `#budget-error` says “Enter a whole IDR amount of zero or more”. Reload and confirm the saved limit is unchanged.                                                       |
 
 Also check keyboard navigation, a narrow viewport, the difference between unset
 and zero, and the public report after `#budget-logout`. Check isolation with the
@@ -61,11 +61,20 @@ two local demo accounts. Keep the original synthetic transactions unchanged.
   and read-after-write consistency. Provision the volume with restricted access
   and verify persistence on the target before release. Switching stores does
   not migrate data.
+- For the managed database pilot, set `GOOGLE_CLOUD_PROJECT` and explicitly set
+  `BUDGET_FIRESTORE_DATABASE` to the provisioned Firestore Native database ID.
+  Grant the Cloud Run runtime identity access to that database. The server uses
+  Google application credentials supplied by its runtime and stores only the
+  amount in documents identified by a hash of manager, month and department.
+  Database IAM, backup and recovery, region and billing must be configured and
+  verified before use. Selecting both the database and a volume is an error.
 - Build the repository Dockerfile from the repository root. It includes the
   browser assets and budget API and runs as the non-root Node user on port 8080.
-  Cloud Run with managers requires `BUDGET_VOLUME` because container-local data
-  can be discarded. The process checks directory access. The operator must
-  verify that the path is backed by persistent storage.
-- Roll back by restoring the previous approved revision. Retain the budget
-  volume and protect its contents. The previous public-only revision cannot
-  display or update the saved limits.
+  Cloud Run with managers requires either the managed Firestore configuration or
+  `BUDGET_VOLUME`, because container-local data can be discarded. For a volume,
+  the process checks directory access. The operator must verify that the path
+  is backed by persistent storage.
+- Roll back by restoring the previous approved revision. Retain and protect the
+  database or volume and its backups. Verify that the selected prior revision
+  supports the configured store before resuming budget writes. The previous
+  public-only revision cannot display or update the saved limits.
