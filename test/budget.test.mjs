@@ -43,10 +43,12 @@ test(
   "Firestore emulator preserves budgets across server restarts and manager isolation",
   { skip: !process.env.FIRESTORE_EMULATOR_HOST },
   async (t) => {
-    const options = {
-      firestoreProject: "demo-finance-poc",
-      firestoreDatabase: "(default)",
-    };
+    const options = budgetOptions({
+      K_SERVICE: "finance-poc-staging",
+      GOOGLE_CLOUD_PROJECT: "demo-finance-poc",
+      BUDGET_FIRESTORE_DATABASE: "(default)",
+      BUDGET_MANAGERS: JSON.stringify(managers),
+    });
     const first = await start(t, options);
     const session = await first.login();
     assert.equal(
