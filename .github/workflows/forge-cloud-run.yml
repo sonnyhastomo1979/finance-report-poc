@@ -1,0 +1,234 @@
+name: Forge Cloud Run
+run-name: Forge ${{ inputs.request }}
+on:
+  workflow_dispatch:
+    inputs:
+      request: { required: true, type: string }
+      grant: { required: true, type: string }
+      signature: { required: true, type: string }
+permissions: {}
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: development
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify Forge authorization and service identity
+        id: release
+        env:
+          FORGE_POLICY: '{"repository":"sonnyhastomo1979/finance-report-poc","repositoryId":"1423389884","ownerId":"296132607","resource":"projects/arveniq-dev/locations/asia-southeast2/services/finance-report-poc-dev","uid":"9bf90647-a702-4eda-8b14-692ff61d079e","runtime":"finance-report-poc-dev@arveniq-dev.iam.gserviceaccount.com","url":"https://finance-report-poc-dev-990369164748.asia-southeast2.run.app","provider":"projects/990369164748/locations/global/workloadIdentityPools/finance-poc-deploy/providers/github","deployer":"forge-cloudrun-deployer@arveniq-dev.iam.gserviceaccount.com","environment":"development","imagePath":"asia-southeast2-docker.pkg.dev/arveniq-dev/forge-devel/finance-report-poc-dev","publicKey":"MCowBQYDK2VwAyEAxT2eQ0yunu1wsOpy1WOh3A5IM3EH5rDbr+Q7BtroPLs="}'
+          GRANT: ${{ inputs.grant }}
+          SIGNATURE: ${{ inputs.signature }}
+        run: |
+          node --input-type=module <<'FORGE_RUNNER'
+          // Inlined in the reviewed workflow. Never check out or execute application code here.
+          import { verify, createPublicKey } from 'node:crypto';
+          import { appendFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          import process from 'node:process';
+          import { Buffer } from 'node:buffer';
+          import { URL } from 'node:url';
+          const { fetch, AbortSignal } = globalThis;
+
+          const env = process.env;
+          const profile = JSON.parse(env.FORGE_POLICY);
+          const {
+            repository,
+            repositoryId,
+            ownerId,
+            resource,
+            uid,
+            runtime,
+            url,
+            provider,
+            deployer,
+            publicKey,
+            environment,
+          } = profile;
+          const payload = Buffer.from(env.GRANT, 'base64url');
+          assert(
+            verify(
+              null,
+              payload,
+              createPublicKey({ key: Buffer.from(publicKey, 'base64'), type: 'spki', format: 'der' }),
+              Buffer.from(env.SIGNATURE, 'base64url'),
+            ),
+          );
+          const grant = JSON.parse(payload);
+          const fresh = () => assert(Date.now() < grant.expires && grant.expires <= Date.now() + 120000);
+          fresh();
+          assert(
+            grant.repository === repository &&
+              grant.resource === resource &&
+              grant.uid === uid &&
+              grant.provider === provider &&
+              grant.deployer === deployer &&
+              grant.environment === environment &&
+              env.GITHUB_REPOSITORY === repository &&
+              env.GITHUB_REPOSITORY_ID === repositoryId &&
+              env.GITHUB_REPOSITORY_OWNER_ID === ownerId &&
+              env.GITHUB_REF === 'refs/heads/main' &&
+              env.GITHUB_SHA === grant.commit &&
+              env.GITHUB_RUN_ATTEMPT === '1' &&
+              env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+              ['INSPECT', 'DEPLOY', 'ROLLBACK'].includes(grant.action),
+          );
+          const service = resource.split('/').at(-1);
+          async function request(endpoint, options = {}) {
+            const response = await fetch(endpoint, {
+              ...options,
+              redirect: 'error',
+              signal: AbortSignal.timeout(12000),
+            });
+            if (!response.ok) throw Error('Provider returned HTTP ' + response.status);
+            return response.json();
+          }
+          const post = (body, headers = {}) => ({
+            method: 'POST',
+            headers: { 'content-type': 'application/json', ...headers },
+            body: JSON.stringify(body),
+          });
+          const oidc = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          oidc.searchParams.set('audience', 'https://iam.googleapis.com/' + provider);
+          const jwt = await request(oidc, {
+            headers: { authorization: 'Bearer ' + env.ACTIONS_ID_TOKEN_REQUEST_TOKEN },
+          });
+          const sts = await request(
+            'https://sts.googleapis.com/v1/token',
+            post({
+              audience: '//iam.googleapis.com/' + provider,
+              grantType: 'urn:ietf:params:oauth:grant-type:token-exchange',
+              requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token',
+              scope: 'https://www.googleapis.com/auth/cloud-platform',
+              subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt',
+              subjectToken: jwt.value,
+            }),
+          );
+          const token = await request(
+            'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' +
+              deployer +
+              ':generateAccessToken',
+            post(
+              { scope: ['https://www.googleapis.com/auth/cloud-platform'], lifetime: '300s' },
+              { authorization: 'Bearer ' + sts.access_token },
+            ),
+          );
+          const headers = { authorization: 'Bearer ' + token.accessToken };
+          const base = 'https://run.googleapis.com/v2/' + resource;
+          const permissions = ['run.services.get', 'run.revisions.get', 'run.services.update'];
+          const iam = await request(base + ':testIamPermissions', post({ permissions }, headers));
+          assert(permissions.every((p) => iam.permissions?.includes(p)));
+          const s = await request(base, { headers });
+          const traffic = s.trafficStatuses?.[0];
+          assert(
+            s.name === resource &&
+              s.uid === uid &&
+              s.urls.includes(url) &&
+              s.ingress === 'INGRESS_TRAFFIC_ALL' &&
+              s.invokerIamDisabled === true &&
+              s.template.serviceAccount === runtime &&
+              s.template.containers.length === 1 &&
+              s.traffic.length === 1 &&
+              !s.traffic[0].tag &&
+              s.trafficStatuses.length === 1 &&
+              traffic.percent === 100 &&
+              !traffic.tag &&
+              s.etag &&
+              s.generation,
+          );
+          async function revision(id) {
+            assert(/^[a-z0-9-]{1,63}$/.test(id) && id.startsWith(service + '-'));
+            const r = await request(base + '/revisions/' + id, { headers });
+            assert(
+              r.name === resource + '/revisions/' + id &&
+                r.serviceAccount === runtime &&
+                r.containers.length === 1 &&
+                r.conditions.some((c) => c.type === 'Ready' && c.state === 'CONDITION_SUCCEEDED'),
+            );
+            return r.containers[0].image;
+          }
+          const active = traffic.revision,
+            activeImage = await revision(active);
+          const ready = s.terminalCondition?.state === 'CONDITION_SUCCEEDED';
+          const updating = !!s.reconciling || s.observedGeneration !== s.generation;
+          const container = s.template.containers[0];
+          if (grant.action !== 'INSPECT') {
+            assert(
+              ready &&
+                !updating &&
+                grant.etag === s.etag &&
+                grant.generation === String(s.generation) &&
+                grant.previous === active &&
+                grant.priorImage === activeImage &&
+                grant.templateImage === container.image,
+            );
+            const deploy = grant.action === 'DEPLOY';
+            if (deploy) {
+              assert(grant.releaseCommit === grant.commit);
+              assert(
+                grant.revision.startsWith(service + '-forge-') && /^[a-z0-9-]{1,63}$/.test(grant.revision),
+              );
+              assert(
+                grant.image.startsWith(profile.imagePath + '@sha256:') &&
+                  /@sha256:[a-f0-9]{64}$/.test(grant.image),
+              );
+            } else assert((await revision(grant.revision)) === grant.image);
+            const patch = deploy
+              ? {
+                  template: {
+                    ...s.template,
+                    revision: grant.revision,
+                    labels: { ...s.template.labels, commit: grant.commit },
+                    containers: [{ ...container, image: grant.image }],
+                  },
+                  traffic: [{ type: 'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST', percent: 100 }],
+                }
+              : {
+                  traffic: [
+                    {
+                      type: 'TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION',
+                      revision: grant.revision,
+                      percent: 100,
+                    },
+                  ],
+                };
+            fresh();
+            // The server-side ETag precondition consumes the authorization on the first successful change.
+            const operation = await request(
+              base + '?updateMask=' + (deploy ? 'template,traffic' : 'traffic'),
+              { ...post({ name: resource, etag: s.etag, ...patch }, headers), method: 'PATCH' },
+            );
+            assert(operation.name && !operation.error);
+          }
+          // Only non-secret state is returned. Never emit tokens, template env, or response bodies.
+          const proof = Buffer.from(
+            JSON.stringify({
+              nonce: grant.nonce,
+              active,
+              activeImage,
+              templateImage: container.image,
+              etag: s.etag,
+              generation: String(s.generation),
+              ready,
+              updating,
+            }),
+          ).toString('base64url');
+          assert(proof.length <= 1200);
+          for (let i = 0; i < 6; i++)
+            appendFileSync(env.GITHUB_OUTPUT, 'part' + i + '=' + proof.slice(i * 200, i * 200 + 200) + '\n');
+          FORGE_RUNNER
+      - name: proof0-${{ steps.release.outputs.part0 }}
+        run: 'true'
+      - name: proof1-${{ steps.release.outputs.part1 }}
+        run: 'true'
+      - name: proof2-${{ steps.release.outputs.part2 }}
+        run: 'true'
+      - name: proof3-${{ steps.release.outputs.part3 }}
+        run: 'true'
+      - name: proof4-${{ steps.release.outputs.part4 }}
+        run: 'true'
+      - name: proof5-${{ steps.release.outputs.part5 }}
+        run: 'true'
